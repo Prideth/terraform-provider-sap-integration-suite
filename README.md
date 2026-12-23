@@ -169,8 +169,8 @@ Legend: ✅ Supported · 🟡 Partial · 👁️ Read-only · 🧪 Experimental 
 
 | Feature | Status | Terraform Support |
 |---|:---:|---|
-| API Artifact — Current API Management | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
-| API Artifact Deployment — Integration Cell | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
+| API Artifact — Current API Management | 🧭 | Resource + Data Source — see [feature-support.md](docs/feature-support.md#all-features) |
+| API Artifact Deployment — Integration Cell | 🧭 | Resource — see [feature-support.md](docs/feature-support.md#all-features) |
 | API Artifact Policy | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
 | MCP Server | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
 | Reusable API Artifact | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
@@ -237,7 +237,7 @@ Legend: ✅ Supported · 🟡 Partial · 👁️ Read-only · 🧪 Experimental 
 | Trading Partner Management Partner Directory Generation | ❌ | Out of scope — see [feature-support.md](docs/feature-support.md#all-features) |
 | Trading Partner Management Partner Profile | ❌ | No suitable public API — see [feature-support.md](docs/feature-support.md#all-features) |
 
-29 supported · 12 partial · 3 read-only · 0 experimental · 4 unofficial · 4 research required · 48 unsupported · 2 separate provider, out of 102 evaluated Integration Suite features.
+29 supported · 12 partial · 3 read-only · 0 experimental · 6 unofficial · 4 research required · 46 unsupported · 2 separate provider, out of 102 evaluated Integration Suite features.
 
 <!-- END GENERATED FEATURE SUPPORT -->
 

@@ -24,6 +24,13 @@ func NewIntegrationFlowDeploymentResource() resource.Resource {
 
 type integrationFlowDeploymentResource struct {
 	client *cloudintegration.Client
+	// followIntegrationCell is the provider's enable_unofficial. With it, a
+	// flow that SAP deploys to the Integration Cell (SAP_ProfileId
+	// "integrationcell") is followed, read and undeployed there; that runtime
+	// is known only from tenant probes. It is not named allowUnofficial,
+	// because nothing can be refused at plan time: only SAP's deploy shows
+	// where a flow goes.
+	followIntegrationCell bool
 }
 
 type integrationFlowDeploymentModel struct {
@@ -50,9 +57,12 @@ func (r *integrationFlowDeploymentResource) Schema(_ context.Context, _ resource
 			"follows the task SAP returns for the deploy (BuildAndDeployStatus): if the task fails, or " +
 			"succeeds while the flow does not appear in the Cloud Integration runtime, it stops at once. " +
 			"The second case means the flow went to another runtime profile: a flow whose externalized " +
-			"parameter SAP_ProfileId is \"integrationcell\" deploys to Integration Cell, which this " +
-			"provider does not support; set it to \"iflmap\" with " +
-			"sapintegrationsuite_integration_flow_configuration.",
+			"parameter SAP_ProfileId is \"integrationcell\" deploys to the Integration Cell. With " +
+			"enable_unofficial = true the resource then follows the flow there, reads its status from the " +
+			"Integration Cell and undeploys it there; SAP does not document that runtime's requests. " +
+			"Without the switch the apply fails and the flow keeps running on the Integration Cell; set " +
+			"SAP_ProfileId to \"iflmap\" with sapintegrationsuite_integration_flow_configuration to deploy " +
+			"to Cloud Integration instead.",
 		Attributes: map[string]schema.Attribute{
 			"runtime_location_id": runtimeLocationResourceAttribute(),
 			"id": schema.StringAttribute{
@@ -120,6 +130,47 @@ func (r *integrationFlowDeploymentResource) Configure(_ context.Context, req res
 		return
 	}
 	r.client = cloudintegration.New(data.HTTPClient, data.Host)
+	r.followIntegrationCell = data.EnableUnofficial
+}
+
+// integrationCell returns the Integration Cell view when the resource follows
+// flows there; never for a flow at an Edge Integration Cell location.
+func (r *integrationFlowDeploymentResource) integrationCell(client *cloudintegration.Client, location types.String) *runtimeView {
+	if !r.followIntegrationCell || location.ValueString() != "" {
+		return nil
+	}
+	ic, err := integrationCellRuntime(client)
+	if err != nil {
+		return nil
+	}
+	return &ic
+}
+
+// wait follows a deploy, on the Integration Cell too when the resource
+// follows flows there.
+func (r *integrationFlowDeploymentResource) wait(ctx context.Context, client *cloudintegration.Client, location types.String, id, taskID string) (*cloudintegration.RuntimeArtifact, runtimeView, error) {
+	return deploymentWait{
+		tasks:        client,
+		view:         cloudRuntime(client),
+		fallback:     r.integrationCell(client, location),
+		missingPolls: missingPollsAfterSuccess,
+		elsewhere:    deployedElsewhere,
+	}.run(ctx, id, taskID)
+}
+
+// undeploy removes the flow from Cloud Integration, or from the Integration
+// Cell when the resource follows flows there and Cloud Integration does not
+// know it. There the single entity's DELETE undeployed although its GET
+// answers 404 (tenant, 2026-11-14).
+func (r *integrationFlowDeploymentResource) undeploy(ctx context.Context, client *cloudintegration.Client, location types.String, id string) error {
+	err := client.UndeployRuntimeArtifact(ctx, id)
+	if ic := r.integrationCell(client, location); ic != nil && isNotFound(err) {
+		if err = ic.client.UndeployRuntimeArtifact(ctx, id); err == nil {
+			// Asynchronous there (STOPPING): wait until it is gone.
+			err = waitForUndeploy(ctx, *ic, id)
+		}
+	}
+	return err
 }
 
 func (r *integrationFlowDeploymentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -147,10 +198,10 @@ func (r *integrationFlowDeploymentResource) Create(ctx context.Context, req reso
 		return
 	}
 
-	artifact, err := waitForDeployment(ctx, client, plan.FlowID.ValueString(), taskID)
+	artifact, view, err := r.wait(ctx, client, plan.RuntimeLocationID, plan.FlowID.ValueString(), taskID)
 	if err != nil {
 		resp.Diagnostics.AddError("Deployment did not reach a ready state", diagnosticDetail(err)+deploymentTaintedNote)
-		artifact = unconfirmedDeployment(ctx, client, plan.FlowID.ValueString(), plan.FlowVersion.ValueString())
+		artifact = unconfirmedDeploymentIn(ctx, view, plan.FlowID.ValueString(), plan.FlowVersion.ValueString())
 	}
 
 	m := deploymentToModel(plan.PackageID.ValueString(), artifact, plan.Timeouts, plan.RedeployTriggers)
@@ -170,6 +221,9 @@ func (r *integrationFlowDeploymentResource) Read(ctx context.Context, req resour
 	}
 
 	artifact, err := client.GetRuntimeArtifact(ctx, state.FlowID.ValueString())
+	if ic := r.integrationCell(client, state.RuntimeLocationID); ic != nil && isNotFound(err) {
+		artifact, err = ic.get(ctx, state.FlowID.ValueString())
+	}
 	if err != nil {
 		var apiErr *apierror.Error
 		if errors.As(err, &apiErr) && apiErr.IsNotFound() {
@@ -215,7 +269,7 @@ func (r *integrationFlowDeploymentResource) Update(ctx context.Context, req reso
 		return
 	}
 
-	artifact, err := waitForDeployment(ctx, client, plan.FlowID.ValueString(), taskID)
+	artifact, _, err := r.wait(ctx, client, plan.RuntimeLocationID, plan.FlowID.ValueString(), taskID)
 	if err != nil {
 		resp.Diagnostics.AddError("Deployment did not reach a ready state", diagnosticDetail(err))
 		return
@@ -245,7 +299,7 @@ func (r *integrationFlowDeploymentResource) Delete(ctx context.Context, req reso
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	err := client.UndeployRuntimeArtifact(ctx, state.FlowID.ValueString())
+	err := r.undeploy(ctx, client, state.RuntimeLocationID, state.FlowID.ValueString())
 	if err != nil {
 		var apiErr *apierror.Error
 		if errors.As(err, &apiErr) && apiErr.IsNotFound() {

@@ -138,7 +138,17 @@ var Catalog = []Feature{
 		DataSourceTypes: []string{},
 		PublicAPI:       true,
 		APIProtocol:     "OData V2",
-		Operations:      Operations{Create: true, Read: true, Update: true, Delete: true, Import: true, Deploy: true, Undeploy: true},
+		Limitations: []string{
+			"A flow whose externalized parameter SAP_ProfileId is \"integrationcell\" deploys to the " +
+				"Integration Cell: SAP's task reports SUCCESS, but the documented runtime status under " +
+				"/api/v1 never lists the flow. A probe found such a flow still STARTED on the Integration Cell " +
+				"weeks later (2026-11-14). With enable_unofficial = true the resource follows the flow there, " +
+				"reads its status from the Integration Cell's runtime artifacts (/location/integrationcell/api/v1, " +
+				"list only) and undeploys it there; SAP does not document that runtime's requests. Without the " +
+				"switch the apply fails and names the switch, and the flow keeps running on the Integration " +
+				"Cell. This is not gated at plan time, because only SAP's deploy shows where a flow goes.",
+		},
+		Operations: Operations{Create: true, Read: true, Update: true, Delete: true, Import: true, Deploy: true, Undeploy: true},
 	},
 	{
 		Key:    "cloud_integration.integration_flow_configuration",
@@ -1785,42 +1795,44 @@ var Catalog = []Feature{
 		Description: "A design-time API (REST, SOAP or OData) in SAP's API-centric integration " +
 			"model: endpoints, policies and security, created inside an integration package under " +
 			"Design > Integrations and APIs and deployed to Integration Cell or Edge Integration Cell.",
-		SupportStatus: StatusUnsupported,
-		SupportReason: ReasonNoPublicAPI,
-		PublicAPI:     false,
-		Planned:       true,
+		SupportStatus:   StatusUnofficial,
+		SupportReason:   ReasonPublicAPIIncomplete,
+		ContractSource:  SourceMetadataOnly,
+		ResourceTypes:   []string{"sapintegrationsuite_api_artifact"},
+		DataSourceTypes: []string{"sapintegrationsuite_api_artifacts"},
+		PublicAPI:       true,
+		APIProtocol:     "OData V2",
+		Planned:         true,
 		Limitations: []string{
-			"SAP has not published an API for API artifacts. The September 2026 re-audit checked " +
-				"the Integration Content API's resource table (Help version of 2026-07-10; no API " +
-				"artifact resource), both SAP API Documentation index pages (only the " +
-				"CloudIntegrationAPI and Classic APIMgmt packages), every current creation, " +
-				"versioning, copy, deletion and deployment page (UI procedures only), SAP's " +
-				"API Management Client SDK 3.0.6 (Classic API Portal endpoints only) and SAP's own " +
-				"2026 CI/CD tooling (no API artifact automation).",
-			"The 2026 features around API artifacts, such as API-centric integration, simplified " +
-				"creation from a URL or specification, OpenAPI specifications drafted by SAP's assistant and " +
-				"product subscriptions, are all UI features.",
-			"Re-checked 2026-09-26 (Hub package APIMgmt of 2026-09-24, SAP Help mirror of " +
-				"2026-09-18, Client SDK 3.0.6 of 2026-09-24): still no API. API artifacts and MCP " +
-				"servers are integration package content (resourceType API in a package export) and " +
-				"move between tenants with the package: export, POST IntegrationPackages with " +
-				"PackageContent (optionally ?Overwrite=true), SAP Cloud Transport Management or CTS+. " +
-				"That whole-package import is the only public path and is opaque to individual API " +
-				"artifacts, so it is not modelled as an API artifact resource.",
-			"A downloaded API artifact (2026-09-27) is a bundle of type RESTAPI for the Integration " +
-				"Cell runtime profile. It holds an OpenAPI 3.0 definition and an integration flow " +
-				"that SAP generates from it. The format is SAP-internal, so building such bundles is " +
-				"not a way around the missing API.",
-			"The documented Integration Content API does not see them: for a package holding an " +
-				"integration flow, an API artifact and an MCP server, " +
-				"IntegrationPackages('<id>')/IntegrationDesigntimeArtifacts listed only the integration " +
-				"flow (2026-09-29).",
-			"Since November 2026 a tenant's $metadata declares APIDesigntimeArtifacts with " +
-				"SaveAsVersion, Validate and Deploy operations; SAP's documentation does not name them. " +
-				"On 2026-11-07 the list answered 501 and IntegrationPackages('<id>')/APIDesigntimeArtifacts " +
-				"listed a package's API artifact. Writes were not tested. Without a documented contract " +
-				"this could at most become unofficial.",
+			"SAP documents no request for API artifacts: SAP Help, the Business Accelerator Hub packages, " +
+				"SAP's API Management Client SDK and SAP's CI/CD tooling describe them only as UI work (re-audits " +
+				"of September 2026, web search of 2026-11-14). Since November 2026 a tenant's $metadata declares " +
+				"APIDesigntimeArtifacts with APIDesigntimeArtifactSaveAsVersion, ValidateAPIDesigntimeArtifact " +
+				"and DeployAPIDesigntimeArtifact. The resource and the data source use what tenant probes " +
+				"verified on 2026-11-14 (.specs PENDING #79), so SAP may change it without notice.",
+			"Create needs ServiceType (REST, SOAP or OData; with content SAP takes it from the bundle), " +
+				"LocationId (the provider sends integrationcell), ApiBasePath and Url; a reusable API needs " +
+				"ApiBasePath but no Url. Without content SAP generates the whole bundle; an uploaded bundle " +
+				"must hold the flow SAP generates (one with only the OpenAPI definition is refused with " +
+				"INVALID_API_ARTIFACT_NO_INTEGRATION_FLOW), and SAP writes the artifact ID into its manifest.",
+			"No update: every PUT, MERGE and PATCH answered 501, so every change replaces the artifact. " +
+				"save_as_version relabels the single version in place through APIDesigntimeArtifactSaveAsVersion, " +
+				"like a value mapping, even to a lower number.",
+			"A read returns ApiBasePath and Url as null, so they are kept from the configuration and an " +
+				"import cannot fill them; set them as on the tenant and expect the first plan after an " +
+				"import to replace the artifact otherwise.",
+			"Deleting the artifact does not undeploy it: a deployment kept running (STARTED) after its " +
+				"design-time artifact was deleted. Let Terraform destroy the deployment first by referencing " +
+				"the artifact from sapintegrationsuite_api_artifact_deployment.",
+			"The list of the entity set answers 501; only IntegrationPackages('<id>')/APIDesigntimeArtifacts " +
+				"lists, so the data source reads one package. The documented IntegrationDesigntimeArtifacts " +
+				"does not list API artifacts and refuses their bundles (400 \"Invalid resource type\").",
+			"Integration Cell only: the provider always sends LocationId integrationcell. API artifacts on " +
+				"an Edge Integration Cell were not tested.",
+			"MCP servers still have no API: the $metadata declares no set for them, and both design-time " +
+				"sets refused an MCP server bundle (2026-11-14).",
 		},
+		Operations: Operations{Create: true, Read: true, Update: true, Delete: true, Import: true},
 	},
 	{
 		Key:    "api_gateway.api_artifact_deployment",
@@ -1828,20 +1840,29 @@ var Catalog = []Feature{
 		Name:   "API Artifact Deployment — Integration Cell",
 		Description: "The runtime deployment of an API Artifact or MCP Server on Integration Cell " +
 			"or Edge Integration Cell, including the virtual host chosen at deployment time.",
-		SupportStatus: StatusUnsupported,
-		SupportReason: ReasonNoPublicAPI,
-		PublicAPI:     false,
-		Planned:       true,
+		SupportStatus:  StatusUnofficial,
+		SupportReason:  ReasonPublicAPIIncomplete,
+		ContractSource: SourceMetadataOnly,
+		ResourceTypes:  []string{"sapintegrationsuite_api_artifact_deployment"},
+		PublicAPI:      true,
+		APIProtocol:    "OData V2",
+		Planned:        true,
 		Limitations: []string{
-			"SAP documents deployment only as a UI action; no documented deploy, undeploy or status " +
-				"API exists for API artifacts or MCP servers. Since November 2026 a tenant's $metadata " +
-				"declares DeployAPIDesigntimeArtifact (Id, Version, VirtualHost); it was not tested.",
-			"Semantics to preserve if an API appears: the runtime profile is fixed once the " +
-				"artifact exists (except for choosing the target Edge Integration Cell), and the " +
-				"deployment-time virtual host may differ from the design-time one, with the deployed " +
-				"endpoint URL following the deployment-time choice. Terraform would need to keep the " +
-				"two virtual hosts as separate attributes.",
+			"SAP documents deployment only as a UI action. The resource uses DeployAPIDesigntimeArtifact " +
+				"(Id, Version, VirtualHost) from the tenant's $metadata and what tenant probes verified on " +
+				"2026-11-14 (.specs PENDING #80): 202 with a task ID, BuildAndDeployStatus SUCCESS within " +
+				"seconds, STARTED about ten seconds later.",
+			"The deployment is not listed under /api/v1. It is listed under the Integration Cell's location " +
+				"root /location/integrationcell/api/v1, the form SAP documents for Edge Integration Cells, and " +
+				"there only in the list: the single runtime entity answered 404 while the list showed it " +
+				"STARTED. The resource therefore reads the list; undeploy is the DELETE of that single entity, " +
+				"which worked.",
+			"An unknown virtual host fails the deploy with 500 \"internal error\"; without virtual_host SAP " +
+				"deploys to the default virtual host. A second deploy while STARTED redeploys, so a changed " +
+				"version or virtual host redeploys in place.",
+			"MCP servers have no deploy request.",
 		},
+		Operations: Operations{Create: true, Read: true, Update: true, Delete: true, Import: true, Deploy: true, Undeploy: true},
 	},
 	{
 		Key:    "api_gateway.api_policy",

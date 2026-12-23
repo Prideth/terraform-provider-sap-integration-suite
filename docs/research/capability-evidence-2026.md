@@ -19,11 +19,11 @@ And the provider never uses browser endpoints of SAP's UIs.
 |---|---:|
 | 🟡 Partial (`partial`) | 12 |
 | 👁️ Read-only (`read_only`) | 3 |
-| 🧭 Unofficial (`unofficial`) | 4 |
+| 🧭 Unofficial (`unofficial`) | 6 |
 | 🔬 Research required (`research_required`) | 4 |
 | ❌ Public API incomplete (`public_api_incomplete`) | 8 |
 | ❌ Unsafe Terraform lifecycle (`unsafe_terraform_lifecycle`) | 1 |
-| ❌ No public API (`no_public_api`) | 26 |
+| ❌ No public API (`no_public_api`) | 24 |
 | ❌ Out of scope (`out_of_scope`) | 13 |
 | ↗️ Separate provider (`separate_provider`) | 2 |
 
@@ -204,6 +204,31 @@ Available as a data source only; the provider never creates, changes or deletes 
 ## 🧭 Unofficial
 
 Implementation has been validated, but relies on an API contract that SAP does not fully publish or officially document.
+
+### API Artifact — Current API Management
+
+`api_gateway.api_artifact` · checked 2026-11-14
+
+- **Finding:** Unofficial: no SAP documentation; the tenant $metadata declares APIDesigntimeArtifacts since November 2026, and probes verified create (ServiceType, LocationId, ApiBasePath and Url required), read through the package navigation, SaveAsVersion, Validate and delete. Every update answers 501.
+- **Next step:** An SAP-documented contract, for example in the Integration Content API specification, would make it supported; an update request would remove the replacements.
+- **Sources:**
+  - Hub package APIMgmt (API Portal, Developer Hub, Metering, Billing, Graph Configuration APIs; modified 2026-09-24)
+  - Hub package CloudIntegrationAPI (Integration Content, Security Content, Partner Directory, Message Stores, MPL, Log Files, B2B Scenarios; modified 2026-08-07)
+  - SAP API Management Client SDK 3.0.6 (Maven Central, published 2026-09-24; classes StandardAPIProxyClient, StandardAPIProductClient, StandardAPIKeyValueMapClient)
+  - SAP Help mirror SAP-docs/btp-integration-suite, commit 33f3395 (2026-09-18)
+  - artifact bundles downloaded from the development tenant (2026-09-27): an API artifact is a RESTAPI bundle and an MCP server an MCPSERVER bundle, both for runtime profile integrationcell; the MCP server requires the capability of its source API artifact
+  - tenant-probe -ApiArtifactTests and -ApiArtifactDeployTests on the development tenant (2026-11-14, PENDING #79, #80): tfAccProbeApi* artifacts created with and without content, every update (501), Validate, SaveAsVersion, delete, and deploys to the Integration Cell with undeploy
+
+### API Artifact Deployment — Integration Cell
+
+`api_gateway.api_artifact_deployment` · checked 2026-11-14
+
+- **Finding:** Unofficial: DeployAPIDesigntimeArtifact from the $metadata deploys to the Integration Cell; the deployment is listed only under /location/integrationcell/api/v1, and there only in the list.
+- **Next step:** An SAP-documented deploy and runtime status request for the Integration Cell.
+- **Sources:**
+  - SAP Help mirror SAP-docs/btp-integration-suite, commit 33f3395 (2026-09-18)
+  - Hub package CloudIntegrationAPI (Integration Content, Security Content, Partner Directory, Message Stores, MPL, Log Files, B2B Scenarios; modified 2026-08-07)
+  - tenant-probe -ApiArtifactTests and -ApiArtifactDeployTests on the development tenant (2026-11-14, PENDING #79, #80): tfAccProbeApi* artifacts created with and without content, every update (501), Validate, SaveAsVersion, delete, and deploys to the Integration Cell with undeploy
 
 ### Edge Integration Cell Access Policy Replication
 
@@ -402,38 +427,6 @@ A public API exists, but a Terraform resource could not implement its lifecycle 
 ## ❌ No public API
 
 Only UI procedures or internal endpoints, which the provider does not use.
-
-### API Artifact — Current API Management
-
-`api_gateway.api_artifact` · checked 2026-09-27
-
-- **Finding:** No public API: the Hub's APIMgmt and CloudIntegrationAPI packages, the Client SDK and SAP Help describe API artifacts only in the UI. API artifacts travel as package content (resourceType API) and reach another tenant only through package export/import (POST IntegrationPackages with PackageContent) or transport. The documented package navigation of the Integration Content API lists only a package's integration flows, not its API artifacts or MCP servers.
-- **Next step:** An API artifact API from SAP. Until then, whole-package import is the only public path; it is opaque to individual API artifacts and not modelled.
-- **Sources:**
-  - Hub package APIMgmt (API Portal, Developer Hub, Metering, Billing, Graph Configuration APIs; modified 2026-09-24)
-  - Hub package CloudIntegrationAPI (Integration Content, Security Content, Partner Directory, Message Stores, MPL, Log Files, B2B Scenarios; modified 2026-08-07)
-  - Business Accelerator Hub catalog.svc, full package list (1,971 packages, read 2026-09-26)
-  - SAP API Management Client SDK 3.0.6 (Maven Central, published 2026-09-24; classes StandardAPIProxyClient, StandardAPIProductClient, StandardAPIKeyValueMapClient)
-  - SAP Help mirror SAP-docs/btp-integration-suite, commit 33f3395 (2026-09-18)
-  - What's New for API Management, Cloud Foundry (entries up to 2026-09-20)
-  - a package export of the development tenant (2026-09-26): API artifacts and data types travel as package content
-  - artifact bundles downloaded from the development tenant (2026-09-27): an API artifact is a RESTAPI bundle and an MCP server an MCPSERVER bundle, both for runtime profile integrationcell; the MCP server requires the capability of its source API artifact
-  - tenant-probe -GapTests on the development tenant (2026-09-29 07:51): IntegrationPackages('<id>')/IntegrationDesigntimeArtifacts for a package with an integration flow, an API artifact and an MCP server returned only the integration flow
-  - SAP/cicd-actions-for-sap-integration-suite (2026-06-02)
-  - Business Accelerator Hub: the API artifacts of 173 Integration Suite, API Management, Edge, Graph and BTP packages (308 APIs) searched for API management, API artifact, Integration Cell, runtime profile, virtual host, MCP, API deployment, API policy, reusable API, proxy, transport and gateway (2026-09-27); the package list was unchanged since 2026-09-26
-  - Maven Central metadata of apim-client-sdk (2026-09-27): latest version still 3.0.6
-
-### API Artifact Deployment — Integration Cell
-
-`api_gateway.api_artifact_deployment` · checked 2026-09-27
-
-- **Finding:** Deployment is a UI action; IntegrationRuntimeArtifacts is not documented for API artifacts.
-- **Next step:** tenant-probe -GapTests records whether deployed API artifacts appear among the runtime artifact types; a documented deploy call is still needed.
-- **Sources:**
-  - SAP Help mirror SAP-docs/btp-integration-suite, commit 33f3395 (2026-09-18)
-  - Hub package CloudIntegrationAPI (Integration Content, Security Content, Partner Directory, Message Stores, MPL, Log Files, B2B Scenarios; modified 2026-08-07)
-  - Business Accelerator Hub: the API artifacts of 173 Integration Suite, API Management, Edge, Graph and BTP packages (308 APIs) searched for API management, API artifact, Integration Cell, runtime profile, virtual host, MCP, API deployment, API policy, reusable API, proxy, transport and gateway (2026-09-27); the package list was unchanged since 2026-09-26
-  - Maven Central metadata of apim-client-sdk (2026-09-27): latest version still 3.0.6
 
 ### API Artifact Policy
 

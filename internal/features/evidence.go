@@ -63,6 +63,8 @@ const (
 	srcVirtualHostProbe       = "apim-probe -VirtualHostTests on the development tenant (2026-10-06 20:09) with an APIManagement.SelfService.Administrator key: create, update and delete of a tfaccprobe alias host, error answers, reads with both keys"
 	srcHubCISpec              = "Integration Content API specification (IntegrationContent 1.0.0, Swagger 2.0) from the Business Accelerator Hub, downloaded 2026-10-10: create, read, update, delete, $value and SaveAsVersion for data types, message types, fault message types and service interfaces, PUT for message mappings and script collections, SaveAsVersion for every versioned design-time type"
 	srcValueMappingEntryProbe = "tenant-probe -ValueMappingEntryTests on the development tenant (2026-10-15 21:38, PENDING #75): UpsertValMaps with and without ValMapId, UpdateDefaultValMap, DeleteValMaps and single-entry deletes on the synthetic value mapping tfAccProbeVMEnt"
+	// srcAPIArtifactProbe is the write and deploy probe of API artifacts.
+	srcAPIArtifactProbe = "tenant-probe -ApiArtifactTests and -ApiArtifactDeployTests on the development tenant (2026-11-14, PENDING #79, #80): tfAccProbeApi* artifacts created with and without content, every update (501), Validate, SaveAsVersion, delete, and deploys to the Integration Cell with undeploy"
 )
 
 const checked = "2026-09-26"
@@ -257,14 +259,14 @@ var Evidence = map[string]EvidenceRecord{
 		srcHelp, srcMetaAPIM, srcTenant),
 
 	// --- Current API Management ---
-	"api_gateway.api_artifact": reaudited(
-		"No public API: the Hub's APIMgmt and CloudIntegrationAPI packages, the Client SDK and SAP Help describe API artifacts only in the UI. API artifacts travel as package content (resourceType API) and reach another tenant only through package export/import (POST IntegrationPackages with PackageContent) or transport. The documented package navigation of the Integration Content API lists only a package's integration flows, not its API artifacts or MCP servers.",
-		"An API artifact API from SAP. Until then, whole-package import is the only public path; it is opaque to individual API artifacts and not modelled.",
-		srcHubAPIM, srcHubCI, srcHubPackages, srcSDK, srcHelp, srcWhatsNew, srcExport, srcBundles, srcNavProbe, srcCICD),
-	"api_gateway.api_artifact_deployment": reaudited(
-		"Deployment is a UI action; IntegrationRuntimeArtifacts is not documented for API artifacts.",
-		"tenant-probe -GapTests records whether deployed API artifacts appear among the runtime artifact types; a documented deploy call is still needed.",
-		srcHelp, srcHubCI),
+	"api_gateway.api_artifact": evOn("2026-11-14",
+		"Unofficial: no SAP documentation; the tenant $metadata declares APIDesigntimeArtifacts since November 2026, and probes verified create (ServiceType, LocationId, ApiBasePath and Url required), read through the package navigation, SaveAsVersion, Validate and delete. Every update answers 501.",
+		"An SAP-documented contract, for example in the Integration Content API specification, would make it supported; an update request would remove the replacements.",
+		srcHubAPIM, srcHubCI, srcSDK, srcHelp, srcBundles, srcAPIArtifactProbe),
+	"api_gateway.api_artifact_deployment": evOn("2026-11-14",
+		"Unofficial: DeployAPIDesigntimeArtifact from the $metadata deploys to the Integration Cell; the deployment is listed only under /location/integrationcell/api/v1, and there only in the list.",
+		"An SAP-documented deploy and runtime status request for the Integration Cell.",
+		srcHelp, srcHubCI, srcAPIArtifactProbe),
 	"api_gateway.api_policy": reaudited(
 		"Policies are edited inside the API artifact; no separate lifecycle.",
 		"Depends on an API artifact API.",

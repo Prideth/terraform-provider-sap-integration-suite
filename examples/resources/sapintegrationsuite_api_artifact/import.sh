@@ -1,0 +1,1 @@
+terraform import sapintegrationsuite_api_artifact.sales_orders APIs/SalesOrders

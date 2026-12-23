@@ -1,0 +1,64 @@
+---
+page_title: "sapintegrationsuite_api_artifact_deployment Resource - sapintegrationsuite"
+subcategory: "API Management"
+description: |-
+  The deployment of an API artifact to the Integration Cell. Unofficial; needs enable_unofficial.
+---
+
+# sapintegrationsuite_api_artifact_deployment (Resource)
+
+Deploys an API artifact to the Integration Cell and keeps it deployed. A changed version or
+virtual host redeploys it in place; destroy undeploys it.
+
+**Status:** unofficial. Needs `enable_unofficial = true`. SAP documents deployment only in the
+UI. The resource uses `DeployAPIDesigntimeArtifact` from the tenant's `$metadata` and reads the
+deployment where tenant probes found it on 2026-11-14. SAP may change these requests without
+notice.
+
+## Prerequisites
+
+- The Integration Cell runtime activated under *Settings* > *Runtime*.
+- An API artifact, usually [`sapintegrationsuite_api_artifact`](api_artifact.md).
+- For `virtual_host`: a virtual host of the Integration Cell, created under *Monitor* >
+  *Integrations and APIs* > *Virtual Host*. Without it the API goes to the default virtual host.
+
+## Lifecycle
+
+| Operation | What happens |
+|---|---|
+| Create | `POST DeployAPIDesigntimeArtifact?Id=…&Version=…[&VirtualHost=…]`. SAP answers with a task ID; the resource follows the task in `BuildAndDeployStatus` and waits until the Integration Cell lists the API as STARTED or ERROR, within `timeouts.create` (10 minutes by default). |
+| Read | The Integration Cell's runtime artifacts under `/location/integrationcell/api/v1`. The deployment is not listed under `/api/v1`, and the single runtime entity there answered 404 while the list showed it STARTED, so the list is read. |
+| Update | A changed `artifact_version`, `virtual_host` or `redeploy_triggers` deploys again; a second deploy while STARTED replaced the first. |
+| Delete | `DELETE` of the runtime artifact under the Integration Cell's root, which undeploys it. |
+
+If the deploy is accepted but the wait fails, the deployment is kept in state as tainted, so the
+next apply or destroy does not leave it running untracked.
+
+## Example Usage
+
+{{ tffile "examples/resources/sapintegrationsuite_api_artifact_deployment/resource.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+{{ codefile "shell" "examples/resources/sapintegrationsuite_api_artifact_deployment/import.sh" }}
+
+The ID is `<package_id>/<artifact_id>`. The version comes from the Integration Cell; the
+virtual host is not returned and stays as configured.
+
+## Limitations
+
+- **SAP:** a virtual host the Integration Cell does not know fails the deploy with HTTP 500
+  ("internal error"), not with a message that names the host.
+- **SAP:** deleting the design-time artifact does not undeploy it. Destroy this resource first,
+  which referencing the artifact's attributes arranges.
+- **Provider:** `virtual_host` is not read back, so a deployment moved to another host outside
+  Terraform is not detected.
+- **Provider:** MCP servers cannot be deployed: SAP exposes no request for them.
+
+## Related
+
+- [`sapintegrationsuite_api_artifact`](api_artifact.md)
+- [`sapintegrationsuite_integration_flow_deployment`](integration_flow_deployment.md): follows flows with `SAP_ProfileId` `integrationcell` to the Integration Cell the same way.
+- [Current API Management guide](../guides/current-api-management.md)

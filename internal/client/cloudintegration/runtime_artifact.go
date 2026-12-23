@@ -2,8 +2,10 @@ package cloudintegration
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
+	"github.com/Prideth/terraform-provider-sap-integration-suite/internal/client/apierror"
 	v2 "github.com/Prideth/terraform-provider-sap-integration-suite/internal/client/odata/v2"
 )
 
@@ -59,6 +61,30 @@ func (c *Client) GetRuntimeArtifact(ctx context.Context, id string) (*RuntimeArt
 		return nil, err
 	}
 	return &artifact, nil
+}
+
+// ListRuntimeArtifacts lists every deployment of the runtime the client
+// addresses.
+func (c *Client) ListRuntimeArtifacts(ctx context.Context) ([]RuntimeArtifact, error) {
+	return v2.GetAllPages[RuntimeArtifact](ctx, c.odata, runtimeArtifactsEntitySet)
+}
+
+// FindRuntimeArtifact is GetRuntimeArtifact through the list. Under the
+// Integration Cell's location root the single entity answered 404 even while
+// the list showed the deployment STARTED (tenant, 2026-11-14), so there the
+// list is the only read. A missing deployment surfaces as a 404
+// *apierror.Error, like GetRuntimeArtifact.
+func (c *Client) FindRuntimeArtifact(ctx context.Context, id string) (*RuntimeArtifact, error) {
+	all, err := c.ListRuntimeArtifacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if all[i].ID == id {
+			return &all[i], nil
+		}
+	}
+	return nil, &apierror.Error{StatusCode: 404, Message: fmt.Sprintf("no deployment of %s in the runtime artifacts", id)}
 }
 
 // GetRuntimeArtifactErrorInformation reads why a deployment failed: the

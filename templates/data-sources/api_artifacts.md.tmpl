@@ -1,0 +1,31 @@
+---
+page_title: "sapintegrationsuite_api_artifacts Data Source - sapintegrationsuite"
+subcategory: "API Management"
+description: |-
+  Lists the API artifacts of an integration package. Unofficial; needs enable_unofficial.
+---
+
+# sapintegrationsuite_api_artifacts (Data Source)
+
+Lists the API artifacts of one integration package: the APIs of SAP's API-centric integration,
+which run on the Integration Cell. Use it to see which APIs were built in the UI, for example
+before managing them with [`sapintegrationsuite_api_artifact`](../resources/api_artifact.md).
+
+**Status:** unofficial. Needs `enable_unofficial = true`. The read
+(`GET IntegrationPackages('<id>')/APIDesigntimeArtifacts`) is declared in the tenant's
+`$metadata` and was verified on a tenant (2026-11-14); SAP does not document it. A list of all
+API artifacts of the tenant answers 501, which is why the data source reads one package.
+
+MCP servers are not listed: SAP exposes no request for them.
+
+## Example Usage
+
+{{ tffile "examples/data-sources/sapintegrationsuite_api_artifacts/data-source.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Related
+
+- [`sapintegrationsuite_api_artifact`](../resources/api_artifact.md)
+- [`sapintegrationsuite_api_artifact_deployment`](../resources/api_artifact_deployment.md)
+- [Current API Management guide](../guides/current-api-management.md)

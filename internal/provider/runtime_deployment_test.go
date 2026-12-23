@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
 	"github.com/Prideth/terraform-provider-sap-integration-suite/internal/client/cloudintegration"
 )
 
@@ -223,5 +225,123 @@ func TestWaitForDeployment_NoTaskWaitsForTimeout(t *testing.T) {
 		strings.Contains(err.Error(), "deadline exceeded")
 	if !waited {
 		t.Fatalf("error = %v, want the timeout", err)
+	}
+}
+
+// integrationCellServer answers like a tenant whose flow went to the
+// Integration Cell: /api/v1 never knows the runtime artifact, the task
+// reports SUCCESS, and only the Integration Cell's list shows the flow (its
+// single entity answers 404, as on the tenant). It records the DELETEs, and
+// after one on the Integration Cell it lists the flow once more as STOPPING
+// and then no longer.
+func integrationCellServer(t *testing.T, icStatus string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var deletes []string
+	listsAfterDelete := -1
+	notFound := func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error": {"code": "Not Found", "message": {"value": "not found"}}}`))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodDelete:
+			deletes = append(deletes, r.URL.Path)
+			if strings.HasPrefix(r.URL.Path, "/location/integrationcell/") {
+				listsAfterDelete = 0
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			notFound(w)
+		case strings.HasPrefix(r.URL.Path, "/api/v1/BuildAndDeployStatus"):
+			_, _ = w.Write([]byte(`{"d": {"TaskId": "task-1", "Status": "SUCCESS"}}`))
+		case r.URL.Path == "/location/integrationcell/api/v1/IntegrationRuntimeArtifacts" && icStatus != "":
+			status := icStatus
+			if listsAfterDelete >= 0 {
+				listsAfterDelete++
+				status = "STOPPING"
+			}
+			if listsAfterDelete > 1 {
+				_, _ = w.Write([]byte(`{"d": {"results": [{"Id": "other", "Version": "1.0.0", "Status": "STARTED"}]}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"d": {"results": [{"Id": "other", "Version": "1.0.0", "Status": "STARTED"},
+				{"Id": "flow", "Version": "1.0.2", "Type": "INTEGRATION_FLOW", "Status": "` + status + `"}]}}`))
+		default:
+			notFound(w)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server, &deletes
+}
+
+// With a fallback the wait follows a successful task to the Integration Cell
+// and reads the status from its list.
+func TestDeploymentWait_FollowsTheTaskToTheIntegrationCell(t *testing.T) {
+	fastDeploymentPolls(t)
+	server, _ := integrationCellServer(t, "STARTED")
+	client := cloudintegration.New(http.DefaultClient, server.URL)
+	ic, err := integrationCellRuntime(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, view, err := deploymentWait{
+		tasks: client, view: cloudRuntime(client), fallback: &ic,
+		missingPolls: missingPollsAfterSuccess, elsewhere: deployedElsewhere,
+	}.run(context.Background(), "flow", "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if artifact.Status != "STARTED" || artifact.Version != "1.0.2" || !view.listOnly {
+		t.Errorf("artifact %+v, view list-only %v", artifact, view.listOnly)
+	}
+}
+
+// Without the fallback, or when the Integration Cell does not list it either,
+// the explanation says where the flow runs and how to undeploy it.
+func TestDeploymentWait_IntegrationCellNotListingEndsWithTheExplanation(t *testing.T) {
+	fastDeploymentPolls(t)
+	server, _ := integrationCellServer(t, "")
+	client := cloudintegration.New(http.DefaultClient, server.URL)
+	ic, _ := integrationCellRuntime(client)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, _, err := deploymentWait{
+		tasks: client, view: cloudRuntime(client), fallback: &ic,
+		missingPolls: missingPollsAfterSuccess, elsewhere: deployedElsewhere,
+	}.run(ctx, "flow", "task-1")
+	if err == nil || !strings.Contains(err.Error(), "enable_unofficial") || !strings.Contains(err.Error(), "now runs") {
+		t.Fatalf("error = %v, want the explanation with enable_unofficial", err)
+	}
+	if ctx.Err() != nil {
+		t.Error("the wait ran into the timeout instead of stopping early")
+	}
+}
+
+// The flow deployment undeploys on the Integration Cell when Cloud
+// Integration does not know the flow, but only with enable_unofficial.
+func TestIntegrationFlowDeployment_DeleteFallsBackToTheIntegrationCell(t *testing.T) {
+	fastDeploymentPolls(t)
+	for _, follow := range []bool{false, true} {
+		server, deletes := integrationCellServer(t, "STARTED")
+		r := &integrationFlowDeploymentResource{client: cloudintegration.New(http.DefaultClient, server.URL), followIntegrationCell: follow}
+		err := r.undeploy(context.Background(), r.client, types.StringNull(), "flow")
+		want := 1
+		if follow {
+			want = 2
+		}
+		if len(*deletes) != want {
+			t.Errorf("follow %v: deletes %v, want %d", follow, *deletes, want)
+		}
+		if follow && err != nil {
+			t.Errorf("follow: undeploy on the Integration Cell failed: %v", err)
+		}
+		if !follow && !isNotFound(err) {
+			t.Errorf("without follow: err = %v, want the 404 of Cloud Integration", err)
+		}
+	}
+	// An Edge Integration Cell location never falls back.
+	r := &integrationFlowDeploymentResource{client: cloudintegration.New(http.DefaultClient, "https://tenant.example"), followIntegrationCell: true}
+	if r.integrationCell(r.client, types.StringValue("myedge")) != nil {
+		t.Error("a flow at a runtime location must not fall back to the Integration Cell")
 	}
 }

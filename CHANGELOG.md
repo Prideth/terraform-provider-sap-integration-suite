@@ -122,6 +122,45 @@ These changes are on `feature/package-custom-tags`, which builds on
   test copied a package, upgraded it with a configured parameter kept,
   imported it, and made, replaced and imported an additional copy.
 
+### Planned for 0.13.0: API artifacts of the Integration Cell
+
+These entries are on `feature/api-artifacts`, which builds on 0.12.0; they
+become the 0.13.0 section once 0.12.0 is released. Everything here is
+unofficial and needs `enable_unofficial = true`: SAP documents none of these
+requests, they are known from the tenant's `$metadata` (since November 2026)
+and from tenant probes of 2026-11-14.
+
+- `sapintegrationsuite_api_artifact` (unofficial): an API artifact of SAP's
+  API-centric integration, the API that runs on the Integration Cell. SAP
+  generates it from `service_type`, `api_base_path` and `url`, or creates it
+  from a bundle downloaded from the UI (`content`); `reusable = true` makes
+  a reusable API without `url`. SAP answers every update with 501, so every
+  change except `save_as_version` replaces the artifact;
+  `save_as_version` relabels its single version in place. SAP's checks run
+  after each create and relabel (`validation_result`). The acceptance tests
+  created a generated artifact, relabeled it, deployed and imported it, and
+  created one from a downloaded bundle and a reusable one.
+- `sapintegrationsuite_api_artifact_deployment` (unofficial): deploys an API
+  artifact to the Integration Cell with `DeployAPIDesigntimeArtifact` and
+  follows it to STARTED. The deployment is listed only under the Integration
+  Cell's location root `/location/integrationcell/api/v1`, and there only in
+  the list, so the resource reads the list; destroy undeploys and waits
+  until the Integration Cell no longer lists it, since its undeploy is
+  asynchronous.
+- Data source `sapintegrationsuite_api_artifacts` (unofficial): the API
+  artifacts of a package.
+- `sapintegrationsuite_integration_flow_deployment`: a flow whose
+  `SAP_ProfileId` is `integrationcell` deploys to the Integration Cell. Until
+  now the apply failed, the resource promised that destroy would undeploy it,
+  and then lost track of it: the flow kept running on the Integration Cell. A
+  probe found such a flow still STARTED weeks later. With
+  `enable_unofficial = true` the resource now follows the flow to the
+  Integration Cell, reads its status there and undeploys it there; without
+  the switch the error says that the flow keeps running and how to undeploy
+  it. The acceptance test for it needs a local flow that SAP deploys to the
+  Integration Cell (`acceptance.integration_cell_flow`) and has not run yet:
+  the public sample flow goes to Cloud Integration.
+
 ## 0.8.0 — 2026-11-07
 
 0.8.0 completes Security Content: CA-signed certificate chains for key pairs, PGP keys and the custom parameters of OAuth2 client

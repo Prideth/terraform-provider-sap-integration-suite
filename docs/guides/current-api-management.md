@@ -3,8 +3,8 @@ page_title: "Current API Management and Integration Cell"
 subcategory: "API Management"
 description: |-
   SAP's API-centric model on Integration Cell (API artifacts, MCP servers, runtime profiles,
-  virtual hosts, policies), what SAP exposes through public APIs as of September 2026, and what
-  that means for a Terraform setup.
+  virtual hosts, policies), what SAP's APIs expose as of November 2026, the unofficial API
+  artifact resources, and what that means for a Terraform setup.
 ---
 
 # Current API Management and Integration Cell
@@ -19,31 +19,42 @@ strictly apart:
   the API Portal, with their own runtime and their own public API. The provider already
   manages part of it; see the [Classic API Management guide](classic-api-management.md).
 
-If you are looking for `sapintegrationsuite_api_artifact`, it does not exist, and the reason
-is SAP's API surface, not a gap in this provider's backlog. As of September 2026 SAP has not
-published a public API for any object in the current model. Since November 2026 a tenant's
-`$metadata` declares requests for API artifacts, still without documentation (point 8 below).
-The rest of this guide explains how that was established, what each object is, and how to
-structure a Terraform setup around the parts that have to stay manual for now.
+SAP documents no API for any object of the current model; the September 2026 re-audit below
+found every channel empty. Since November 2026, however, a tenant's Cloud Integration
+`$metadata` declares requests for API artifacts and their deployment, and tenant probes
+verified them (point 8 below). This provider uses them in three **unofficial** types, which
+need `enable_unofficial = true`:
+
+- `sapintegrationsuite_api_artifact` creates an API artifact, with or without an uploaded
+  bundle, and relabels its version. SAP has no update, so every other change replaces it.
+- `sapintegrationsuite_api_artifact_deployment` deploys it to the Integration Cell and
+  undeploys it.
+- The data source `sapintegrationsuite_api_artifacts` lists the API artifacts of a package.
+
+Because SAP does not document these requests, it may change them without notice. The rest of
+this guide explains how that was established, what each object is, and how to structure a
+Terraform setup around the parts that stay manual.
 
 ## Status by object
 
-| Object | Public API | What this means for Terraform |
+| Object | API | What this means for Terraform |
 |---|---|---|
-| API artifact (REST, SOAP, OData) | None | Create and version in the UI |
-| Reusable API artifact | None | Same as API artifact |
-| API artifact deployment | None | Deploy in the UI; runtime targeting is chosen there |
-| Policies and mediation | None | Edited inside the artifact in the UI |
+| API artifact (REST, SOAP, OData) | Undocumented, in the `$metadata` since November 2026 | `sapintegrationsuite_api_artifact` (unofficial); replaced on every change |
+| Reusable API artifact | Same, with `IsReusableAPI` | `reusable = true` on the same resource |
+| API artifact deployment | Undocumented deploy; runtime listed under the Integration Cell's location root | `sapintegrationsuite_api_artifact_deployment` (unofficial) |
+| Policies and mediation | Only as part of the artifact's bundle | Edited in the UI, or carried in an uploaded bundle |
 | MCP server | None | Create, configure and deploy in the UI |
 | Runtime profile | None | Enable or disable under *Settings* > *Integrations* |
 | Integration Cell activation | None | One-time bootstrap under *Settings* > *Runtime* |
-| Integration Cell runtime status and configuration | None | *Monitor* > *Integrations and APIs* |
+| Integration Cell runtime status and configuration | Runtime artifacts listed under `/location/integrationcell/api/v1`, nothing else | *Monitor* > *Integrations and APIs* |
 | Virtual host | None | *Monitor* > *Integrations and APIs* > *Virtual Host* |
 
 "None" is a precise statement here. SAP exposes these operations only through the Integration
 Suite UI, and this provider does not call the UI's internal endpoints. Those endpoints are
 unversioned, undocumented and can change with any release, and a provider built on them
-would break in ways nobody could anticipate.
+would break in ways nobody could anticipate. The API artifact requests are different: they
+belong to the same OData service as the documented Integration Content API, and its
+`$metadata` declares them.
 
 ## How the conclusion was reached
 
@@ -86,11 +97,22 @@ channel where a public API would show up:
    of service endpoints, not API artifacts. The API discovery (`cmd/apidiscovery`) compares the
    committed snapshot with a live tenant and reports any new entity set, and on 2026-11-07 it
    reported `APIDesigntimeArtifacts`, with the operations `APIDesigntimeArtifactSaveAsVersion`,
-   `ValidateAPIDesigntimeArtifact` and `DeployAPIDesigntimeArtifact`. A read of the list answered
-   501; `IntegrationPackages('<id>')/APIDesigntimeArtifacts` listed a package's API artifact.
-   Writes were not tested, and no SAP documentation found so far names these requests, so the
-   provider has no resource for them. MCP servers, virtual hosts and runtime profiles still have
-   no entity type.
+   `ValidateAPIDesigntimeArtifact` and `DeployAPIDesigntimeArtifact`. Tenant probes on
+   2026-11-14 found:
+   - A create needs `ServiceType` (REST, SOAP or OData), `LocationId` (`integrationcell`),
+     `ApiBasePath` and `Url`; a reusable API needs no `Url`. Without content SAP generates the
+     whole bundle. An uploaded bundle must contain the flow SAP generates for it.
+   - Every update (PUT, MERGE, PATCH) answers 501. `APIDesigntimeArtifactSaveAsVersion`
+     relabels the single version, `ValidateAPIDesigntimeArtifact` answers "Check execution
+     result: Passed", and a delete removes the artifact but not its deployment.
+   - The list of the set answers 501; only `IntegrationPackages('<id>')/APIDesigntimeArtifacts`
+     lists, and a read returns `ApiBasePath` and `Url` as null.
+   - A deploy answers with a task ID and reaches STARTED within seconds. The deployment does not
+     appear under `/api/v1`, but under the Integration Cell's location root
+     `/location/integrationcell/api/v1`, and there only in the list of runtime artifacts.
+
+   No SAP documentation found so far names these requests, so the types built on them are
+   unofficial. MCP servers, virtual hosts and runtime profiles still have no entity type.
 9. **How the objects move today.** API artifacts and MCP servers are content of an integration
    package: a package export lists them as artifacts of type `API`, and SAP's transport
    documentation moves them with the package (export and import, SAP Cloud Transport
@@ -103,8 +125,8 @@ Programmatically*, is about the Classic API Portal's `apiportal-apiaccess` servi
 
 ## The objects, and how they would map to Terraform
 
-Knowing the model helps with manual administration today, and it records the design this
-provider would follow if SAP publishes an API.
+Knowing the model helps with manual administration, and it records the design this provider
+follows where an API exists and would follow where SAP publishes one.
 
 ```text
 BTP subaccount
@@ -114,11 +136,12 @@ BTP subaccount
 │   └── Virtual hosts                UI only
 │
 └── Integration package              sapintegrationsuite_integration_package
-    ├── API artifact                 UI only
+    ├── API artifact                 sapintegrationsuite_api_artifact (unofficial)
     │   ├── type: REST / SOAP / OData / reusable
-    │   ├── policies and mediation
+    │   ├── policies and mediation   inside the bundle
     │   ├── runtime profile: Integration Cell or Edge Integration Cell
     │   └── deployment → runtime + virtual host
+    │                                sapintegrationsuite_api_artifact_deployment (unofficial)
     └── MCP server                   UI only
         ├── source: API artifact / HTTP endpoint / RFC / remote MCP server / Classic API proxy
         └── deployment → Integration Cell + virtual host
@@ -133,20 +156,19 @@ specification, from a BTP destination, from a discoverable system such as SAP S/
 or by referring to a Classic API provider.
 
 The **API state** field (Alpha, Beta, Active) is a label for consumers and has nothing to do
-with deployment. A future resource would keep it as a plain attribute and would never treat
-`Active` as "deployed".
+with deployment. The resource never treats `Active` as "deployed"; deployment is the separate
+`sapintegrationsuite_api_artifact_deployment`.
 
-**Versioning** works differently from integration flows. Several versions of an API artifact
-can coexist at design time and at runtime, only one version is active at a time, and
-reverting makes an older version active again without deleting the newer ones. Terraform manages a single desired
-state per resource, so a future `sapintegrationsuite_api_artifact` would most likely manage
-the active version and treat older versions as history, similar to how this provider handles
-integration flow versions.
+**Versioning** in the UI lets several versions of an API artifact coexist, with one of them
+active, and reverting makes an older version active again. Through the API a tenant showed
+one version: `APIDesigntimeArtifactSaveAsVersion` relabeled it, and the old number answered
+404 afterwards. `sapintegrationsuite_api_artifact` therefore manages that single version and
+relabels it with `save_as_version`, like a value mapping.
 
 **Reusable API artifacts** are internal building blocks: no external endpoint, callable only
 through the API Direct adapter, and not allowed to call other reusable APIs. They are a variant
-of the same object, so the intended design is a type attribute on the API artifact resource
-rather than a second resource type.
+of the same object, so they are `reusable = true` on the API artifact resource rather than a
+second resource type.
 
 ### Policies
 
@@ -190,14 +212,22 @@ one without the others:
 
 - **Activation** is a one-time step under *Settings* > *Runtime*. It is the kind of bootstrap
   step this provider leaves manual for every capability.
-- **Runtime discovery and status** appear only in *Monitor* > *Integrations and APIs* with
-  the Integration Cell runtime selected.
+- **Runtime discovery and status** appear in *Monitor* > *Integrations and APIs* with the
+  Integration Cell runtime selected. Through the API, the runtime artifacts of the
+  Integration Cell are listed under `/location/integrationcell/api/v1` (undocumented; a
+  single runtime entity there answers 404 even while it runs).
 - **Runtime configuration**, such as trace log level for APIs (August 2026), is set in the
   same UI.
 - **Deployment targeting** means choosing the runtime profile and virtual host at
   deployment time. It is part of each artifact's deployment, not a standalone object.
 
-None of the four has a public API today.
+Activation and configuration have no API; status and targeting have the undocumented requests
+the deployment resource uses.
+
+An integration flow whose externalized parameter `SAP_ProfileId` is `integrationcell` also
+deploys to the Integration Cell. `sapintegrationsuite_integration_flow_deployment` follows it
+there with `enable_unofficial = true`; without the switch the apply fails, and the flow keeps
+running on the Integration Cell until you undeploy it in the monitor.
 
 ### Virtual hosts
 
@@ -231,8 +261,15 @@ and only the proxy types `Internet` and `OnPremise` are supported.
 
 ## What you can do with Terraform today
 
-The current model's objects stay manual, but the surrounding setup does not have to be:
+API artifacts and their deployment can be managed with the unofficial types above. MCP servers,
+virtual hosts and the Integration Cell itself stay manual, and the surrounding setup can be
+managed too:
 
+- **API artifacts** with `sapintegrationsuite_api_artifact`, either generated by SAP from
+  `service_type`, `api_base_path` and `url`, or created from a bundle you downloaded from the
+  UI (`content`). Deploy them with `sapintegrationsuite_api_artifact_deployment`, which
+  references the artifact's `version`, so that Terraform undeploys before it deletes: SAP's
+  delete of an API artifact does not undeploy it.
 - **Integration packages** that contain your API artifacts and MCP servers can be managed
   with `sapintegrationsuite_integration_package`. Terraform then owns the package and its
   metadata, and your team adds the API content in the UI. Be careful with that split:
@@ -255,10 +292,10 @@ manual, as they are for every capability this provider touches.
 
 ## When this changes
 
-The verdict describes SAP's published API surface in September 2026, not a judgment about
-the product. The channels to watch are the Integration Content API resource table, the
-Business Accelerator Hub packages `CloudIntegrationAPI` and `APIMgmt`, the API Management
-Client SDK release notes, and SAP's CI/CD tooling. If any of them starts to cover API
-artifacts, MCP servers or virtual hosts, the model above is the design this provider would
-implement. The feature catalog entries under `api_gateway.*` and `integration_cell.*`
+The verdict describes SAP's published API surface in November 2026, not a judgment about the
+product. The channels to watch are the Integration Content API resource table, the Business
+Accelerator Hub packages `CloudIntegrationAPI` and `APIMgmt`, the API Management Client SDK
+release notes, and SAP's CI/CD tooling. If SAP documents the API artifact requests, the two
+resources become supported; if any channel starts to cover MCP servers or virtual hosts, the
+model above is the design this provider would implement. The feature catalog entries under `api_gateway.*` and `integration_cell.*`
 (see the `sapintegrationsuite_provider_features` data source) track each object separately.

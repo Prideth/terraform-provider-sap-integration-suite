@@ -40,6 +40,7 @@ var Contract = apimeta.Contract{
 		{EntitySet: integrationFlowConfigurationsEntitySet, Value: IntegrationFlowConfiguration{}},
 		{EntitySet: integrationFlowConfigurationsEntitySet, Value: integrationFlowConfigurationWrite{}},
 		{EntitySet: valueMappingDesigntimeArtifactsEntitySet, Value: ValueMapping{}},
+		{EntitySet: apiDesigntimeArtifactsEntitySet, Value: APIArtifact{}},
 		{EntitySet: valMapSchemaNavigation, Value: valMapSchema{}},
 		{EntitySet: "ValMaps", Value: valMap{}},
 		{EntitySet: "DefaultValMaps", Value: valMap{}},
@@ -57,6 +58,7 @@ var Contract = apimeta.Contract{
 		{EntitySet: serviceInterfaceDesigntimeArtifactsEntitySet, Value: serviceInterfaceCreate{}},
 		{EntitySet: serviceInterfaceDesigntimeArtifactsEntitySet, Value: serviceInterfaceUpdate{}},
 		{EntitySet: scriptCollectionDesigntimeArtifactsEntitySet, Value: designtimeUpdateRequest{}},
+		{EntitySet: apiDesigntimeArtifactsEntitySet, Value: APIArtifactCreate{}},
 		// Value of one custom tag of a package (PUT .../$links/CustomTags).
 		{EntitySet: customTagsEntitySet, Value: customTagWrite{}},
 		// Create body that links the policy (deep link); never decoded.
@@ -75,6 +77,7 @@ var Contract = apimeta.Contract{
 		apimeta.Key(serviceInterfaceDesigntimeArtifactsEntitySet, "Id", "Edm.String", "Version", "Edm.String"),
 		apimeta.Key(scriptCollectionDesigntimeArtifactsEntitySet, "Id", "Edm.String", "Version", "Edm.String"),
 		apimeta.Key(valueMappingDesigntimeArtifactsEntitySet, "Id", "Edm.String", "Version", "Edm.String"),
+		apimeta.Key(apiDesigntimeArtifactsEntitySet, "Id", "Edm.String", "Version", "Edm.String"),
 		apimeta.Key(integrationAdapterDesigntimeArtifactsEntitySet, "Id", "Edm.String"),
 		apimeta.Key(runtimeArtifactsEntitySet, "Id", "Edm.String"),
 		apimeta.Key(buildAndDeployStatusEntitySet, "TaskId", "Edm.String"),
@@ -90,6 +93,7 @@ var Contract = apimeta.Contract{
 		{EntitySet: integrationDesigntimeArtifactsEntitySet, Property: "Configurations"},
 		{EntitySet: integrationPackagesEntitySet, Property: customTagsEntitySet},
 		{EntitySet: integrationPackagesEntitySet, Property: integrationDesigntimeArtifactsEntitySet},
+		{EntitySet: integrationPackagesEntitySet, Property: apiDesigntimeArtifactsEntitySet},
 		{EntitySet: runtimeArtifactsEntitySet, Property: "ErrorInformation"},
 		{EntitySet: valueMappingDesigntimeArtifactsEntitySet, Property: valMapSchemaNavigation},
 		{EntitySet: valMapSchemaNavigation, Property: "ValMaps"},
@@ -109,6 +113,9 @@ var Contract = apimeta.Contract{
 		{Name: "FaultMessageTypeDesigntimeArtifactSaveAsVersion", HTTPMethod: "POST", Parameters: []string{"Id", "SaveAsVersion"}},
 		{Name: serviceInterfaceSaveAsVersion, HTTPMethod: "POST", Parameters: []string{"Id", "SaveAsVersion"}},
 		{Name: "ScriptCollectionDesigntimeArtifactSaveAsVersion", HTTPMethod: "POST", Parameters: []string{"Id", "SaveAsVersion"}},
+		{Name: "APIDesigntimeArtifactSaveAsVersion", HTTPMethod: "POST", Parameters: []string{"Id", "SaveAsVersion"}},
+		{Name: "ValidateAPIDesigntimeArtifact", HTTPMethod: "POST", Parameters: []string{"Id", "Version"}},
+		{Name: "DeployAPIDesigntimeArtifact", HTTPMethod: "POST", Parameters: []string{"Id", "Version", "VirtualHost"}},
 		// ValMapId is sent only to change an entry; the specification leaves it out.
 		{Name: upsertValMapsFunction, HTTPMethod: "POST", Parameters: []string{
 			"Id", "Version", "SrcAgency", "SrcId", "TgtAgency", "TgtId", "ValMapId", "SrcValue", "TgtValue", "IsConfigured",

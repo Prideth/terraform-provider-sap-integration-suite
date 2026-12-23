@@ -22,7 +22,7 @@ SAP documentation, official SAP tooling, or a safe verification on a tenant
 
 | Service | Protocol | Snapshot | Entity sets | Operations | REST operations | Used | Candidates | Excluded |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| [cloud-integration](#cloud-integration) | OData V2 | 2026-11-07 | 135 | 38 | 0 | 58 | 21 | 94 |
+| [cloud-integration](#cloud-integration) | OData V2 | 2026-11-07 | 135 | 38 | 0 | 62 | 17 | 94 |
 | [classic-api-management](#classic-api-management) | OData V2 | 2026-09-27 | 61 | 1 | 0 | 8 | 18 | 36 |
 | [classic-api-management-transport](#classic-api-management-transport) | OpenAPI | none yet | | | | | | |
 | [classic-api-management-content-archive](#classic-api-management-content-archive) | OpenAPI | none yet | | | | | | |
@@ -46,11 +46,12 @@ Cloud Integration (Integration Content, Security Content, Partner Directory, mes
 
 The service document lists 25 of the 135 entity sets. The other 110 are declared in `$metadata` only. The list does not decide whether a set can be addressed: the provider reads and writes several of them on a tenant (for example UserCredentials and StringParameters), while others answered 404 (PgpKeyrings). Only a tenant check settles it: APIDefinitions, APIDesigntimeArtifacts, AlternativePartners, AuthorizedUsers, B2BArchivingConfigurations, B2BArchivingKeyPerformanceIndicators, BinaryParameters, BuildAndDeployStatus, BusinessDocumentExtFields, BusinessDocumentNotes, BusinessDocumentPayloads, BusinessDocumentProcessingEvents, BusinessDocumentProtocolHeaders, BusinessDocumentRelations, BusinessDocuments, CertificateChainResources, CertificateResources, CertificateSigningRequests, ChainCertificates, CommunicationProtocolHeaders, Configurations, ConnectorInstances, Connectors, CustomObjects, CustomParameters, CustomTagConfigurations, CustomTags, DataStoreEntries, DataStores, DataTypeDesigntimeArtifacts, DefaultValMaps, DesignGuidelineExecutionResults, DesignGuidelines, EntryPoints, ErrorDetails, ExtendedFieldsConfigs, FaultMessageTypeDesigntimeArtifacts, FunctionalAcknowledgements, GenericIdempotentRepositoryEntries, HistoryKeystoreEntries, IdMapFromId2s, IdMapFromIds, IdMapToIds, IdempotentRepositoryEntries, IntegrationAdapterDesigntimeArtifacts, IntegrationConnections, IntegrationDesigntimeArtifacts, IntegrationDesigntimeLocks, IntegrationFlows, IntegrationPackages, IntegrationRuntimeArtifacts, JmsArtifacts, JmsBrokers, JmsMessages, JmsQueues, KeyPairGenerationRequests, KeyPairResources, KeyringRuntimeAssignment, KeystoreEntries, KeystoreResources, Keystores, Locks, MDIDeltaToken, MessageMappingDesigntimeArtifacts, MessageTypeDesigntimeArtifacts, MessagingMessages, MessagingQueues, NodeProfiles, NumberRanges, OAuth2AuthorizationCodes, OAuth2ClientCredentials, OrphanedInterchanges, Partners, PgpKeyEntries, PgpKeyEntryImportResults, PgpKeyPublicResources, PgpKeySecretResources, PgpKeyringPublicResources, PgpKeyringSecretResources, PgpKeyrings, PgpPublicKeyrings, PgpSecretKeyrings, PgpSubKeys, PgpUserIds, QueueStates, Queues, RSAKeyGenerationRequests, Resources, Roles, RuntimeArtifactErrorInformations, RuntimeSyncInfos, SSHKeyGenerationRequests, SSHKeyResources, ScriptCollectionDesigntimeArtifacts, SecureParameters, SecurityArtifacts, ServiceEndpoints, ServiceInterfaceDesigntimeArtifacts, StringParameters, TechnicalAcknowledgements, UserCredentialParameters, UserCredentials, ValMapSchema, ValMaps, ValueMappingDesigntimeArtifacts, Variables, WNNodes, XiDataStoreArtifacts, XiDataStores, specification.
 
-### Used by the provider (58)
+### Used by the provider (62)
 
 | Name | Kind | Type or method | Client packages |
 |---|---|---|---|
 | APIDefinitions | entity set | Definition | `cloudintegration` |
+| APIDesigntimeArtifacts | entity set | APIDesigntimeArtifact | `cloudintegration` |
 | AccessPolicies | entity set | AccessPolicy | `cloudintegration` |
 | AccessPolicyRuntimeAssignments | entity set | AccessPolicyRuntimeAssignment | `cloudintegration` |
 | AlternativePartners | entity set | AlternativePartner | `partnerdirectory` |
@@ -94,8 +95,10 @@ The service document lists 25 of the 135 entity sets. The other 110 are declared
 | ValMapSchema | entity set | ValMapSchema | `cloudintegration` |
 | ValMaps | entity set | ValMap | `cloudintegration` |
 | ValueMappingDesigntimeArtifacts | entity set | ValueMappingDesigntimeArtifact | `cloudintegration` |
+| APIDesigntimeArtifactSaveAsVersion | operation | POST | `cloudintegration` |
 | CopyIntegrationPackage | operation | POST | `cloudintegration` |
 | DataTypeDesigntimeArtifactSaveAsVersion | operation | POST | `cloudintegration` |
+| DeployAPIDesigntimeArtifact | operation | POST | `cloudintegration` |
 | DeployIntegrationAdapterDesigntimeArtifact | operation | POST | `cloudintegration` |
 | DeployIntegrationDesigntimeArtifact | operation | POST | `cloudintegration` |
 | DeployMessageMappingDesigntimeArtifact | operation | POST | `cloudintegration` |
@@ -108,15 +111,12 @@ The service document lists 25 of the 135 entity sets. The other 110 are declared
 | ScriptCollectionDesigntimeArtifactSaveAsVersion | operation | POST | `cloudintegration` |
 | ServiceInterfaceDesigntimeArtifactSaveAsVersion | operation | POST | `cloudintegration` |
 | UpsertValMaps | operation | POST | `cloudintegration` |
+| ValidateAPIDesigntimeArtifact | operation | POST | `cloudintegration` |
 
-### Candidates (21)
+### Candidates (17)
 
 | Name | Kind | Catalog entry | Catalog status | Note |
 |---|---|---|---|---|
-| APIDesigntimeArtifacts | entity set | `api_gateway.api_artifact` | unsupported | In the $metadata since November 2026 and not documented. The list answers 501; IntegrationPackages('<id>')/APIDesigntimeArtifacts lists a package's API artifacts. |
-| APIDesigntimeArtifactSaveAsVersion | operation | `api_gateway.api_artifact` | unsupported | In the $metadata since November 2026; not documented and not tested. |
-| ValidateAPIDesigntimeArtifact | operation | `api_gateway.api_artifact` | unsupported | In the $metadata since November 2026; not documented and not tested. |
-| DeployAPIDesigntimeArtifact | operation | `api_gateway.api_artifact_deployment` | unsupported | In the $metadata since November 2026; not documented and not tested. |
 | ArchivingConfigurations | entity set | `cloud_integration.archiving` | unsupported | Tenant-wide archiving settings; a singleton needing a destructive gate in tests. |
 | B2BArchivingConfigurations | entity set | `cloud_integration.archiving` | unsupported | Archiving of B2B interchange payloads. |
 | activateArchivingConfiguration | operation | `cloud_integration.archiving` | unsupported |  |

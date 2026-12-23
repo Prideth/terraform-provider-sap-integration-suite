@@ -131,7 +131,7 @@ These need no further research, only a run of the prepared tests:
   policies, MCP servers and the MCP Gateway, runtime profiles; Integration Cell runtime and
   virtual hosts. Channels: the Hub's API Management and Cloud Integration packages, the Client
   SDK on Maven Central, What's New for Integrations and APIs. The design for an API artifact
-  resource is in `docs/guides/current-api-management.md`.
+  resource is in `docs/guides/current-api-management.md`. API artifacts and their deployment are unofficial resources since 0.13.0 (`feature/api-artifacts`), built on the undocumented `APIDesigntimeArtifacts` requests the tenant `$metadata` declares since November 2026; MCP servers, runtime profiles and virtual hosts stay on WATCH.
 - Capability activation for every Integration Suite capability.
 - Known hosts, certificate-to-user mapping (Neo only today), where-used lists.
 - OData Provisioning, Integration Advisor, Trading Partner Management configuration, Migration
